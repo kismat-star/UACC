@@ -503,15 +503,13 @@ function QrPanel({
 }: {
   sessions: SessionShape[];
   activeSession: SessionShape | null;
-  onSelect: (id: string) => void;
-  onCreate: (name: string) => void;
+  onSelect?: (id: string) => void;
+  onCreate?: (name: string) => void;
   onUpdate: (id: string, patch: { closed?: boolean; name?: string }) => void;
-  onDelete: (id: string) => void;
-  creating: boolean;
+  onDelete?: (id: string) => void;
+  creating?: boolean;
 }) {
   const [copied, setCopied] = useState<"link" | "code" | null>(null);
-  const [newName, setNewName] = useState("");
-  const [showNew, setShowNew] = useState(false);
   const [qrZoomed, setQrZoomed] = useState(false);
   const qrRef = useRef<HTMLDivElement>(null);
 
@@ -590,56 +588,28 @@ function QrPanel({
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        {/* Session selector */}
-        <div className="space-y-2">
-          <Label className="text-xs text-muted-foreground">Active session</Label>
-          <div className="flex gap-2">
-            <Select
-              value={activeSession?.id ?? ""}
-              onValueChange={onSelect}
-              disabled={sessions.length === 0}
+        {/* Active Desk Info (Single Flow) */}
+        {activeSession && (
+          <div className="flex items-center justify-between rounded-xl bg-slate-50 dark:bg-slate-800/60 p-2.5 px-3 border border-slate-200/70 dark:border-slate-700/60 shadow-xs">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5">
+                <span className="flex h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+                <p className="text-xs font-bold text-foreground truncate">
+                  {activeSession.name}
+                </p>
+              </div>
+              <p className="text-[11px] font-mono text-muted-foreground mt-0.5">
+                Session Code: <span className="font-bold text-emerald-600 dark:text-emerald-400">{activeSession.code}</span>
+              </p>
+            </div>
+            <Badge
+              variant={activeSession.closed ? "destructive" : "secondary"}
+              className="h-5 px-2 text-[10px] font-semibold shrink-0 ml-2"
             >
-              <SelectTrigger className="flex-1">
-                <SelectValue
-                  placeholder={
-                    sessions.length === 0
-                      ? "No sessions yet"
-                      : "Select session"
-                  }
-                />
-              </SelectTrigger>
-              <SelectContent>
-                {sessions.map((s) => (
-                  <SelectItem key={s.id} value={s.id}>
-                    <span className="flex items-center gap-2">
-                      {s.closed && (
-                        <Lock className="h-3 w-3 text-muted-foreground" />
-                      )}
-                      <span className="truncate">{s.name}</span>
-                      <Badge
-                        variant="secondary"
-                        className="ml-1 h-4 px-1 text-[10px]"
-                      >
-                        {s.code}
-                      </Badge>
-                      <span className="ml-1 text-[10px] text-muted-foreground">
-                        {s.fileCount}f
-                      </span>
-                    </span>
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Button
-              size="icon"
-              variant="outline"
-              onClick={() => setShowNew(true)}
-              title="New session"
-            >
-              <Plus className="h-4 w-4" />
-            </Button>
+              {activeSession.closed ? "Closed" : "Live"}
+            </Badge>
           </div>
-        </div>
+        )}
 
         {/* QR display */}
         {activeSession ? (
@@ -738,58 +708,11 @@ function QrPanel({
           <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed p-8 text-center">
             <FolderOpen className="h-10 w-10 text-muted-foreground/50" />
             <p className="text-sm text-muted-foreground">
-              Create your first session to generate a QR code.
+              Connecting to Print Desk...
             </p>
-            <Button onClick={() => setShowNew(true)}>
-              <Plus className="h-4 w-4" />
-              New session
-            </Button>
           </div>
         )}
       </CardContent>
-
-      {/* New session dialog */}
-      <Dialog open={showNew} onOpenChange={setShowNew}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>New collection session</DialogTitle>
-            <DialogDescription>
-              Give this session a name (e.g. “Math Homework – Grade 9”).
-            </DialogDescription>
-          </DialogHeader>
-          <div className="py-2">
-            <Input
-              autoFocus
-              placeholder="Session name"
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && newName.trim() && !creating) {
-                  onCreate(newName.trim());
-                  setNewName("");
-                  setShowNew(false);
-                }
-              }}
-            />
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setShowNew(false)}>
-              Cancel
-            </Button>
-            <Button
-              disabled={!newName.trim() || creating}
-              onClick={() => {
-                onCreate(newName.trim());
-                setNewName("");
-                setShowNew(false);
-              }}
-            >
-              {creating && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Create
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </Card>
     </>
   );
@@ -1255,7 +1178,15 @@ export function AdminDashboard() {
 
   const refreshSessions = useCallback(async () => {
     try {
-      const list = await listSessions();
+      let list = await listSessions();
+      if (list.length === 0) {
+        try {
+          const s = await createSession("UAC College Print Desk");
+          list = [s];
+        } catch {
+          /* ignore */
+        }
+      }
       setSessions(list);
       setActiveId((prev) => {
         if (prev && list.some((s) => s.id === prev)) return prev;
@@ -1978,7 +1909,7 @@ export function AdminDashboard() {
                     size="sm"
                     onClick={() => adminFileInputRef.current?.click()}
                     disabled={adminUploading}
-                    className="bg-emerald-600 text-white hover:bg-emerald-700 shadow-xs"
+                    className="h-8 px-3.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-semibold shadow-md shadow-emerald-600/30 ring-1 ring-emerald-500/50 hover:scale-[1.02] active:scale-[0.98] transition-all"
                     title="Upload file directly as Admin"
                   >
                     {adminUploading ? (
@@ -2232,12 +2163,15 @@ export function AdminDashboard() {
                     </div>
                     {activeSession && !activeSession.closed && (
                       <Button
-                        variant="ghost"
                         size="sm"
-                        className="h-7 text-xs text-blue-600 hover:text-blue-700 hover:bg-blue-50 dark:hover:bg-blue-950/40"
+                        className={`h-7 px-3 text-xs font-semibold shadow-xs transition-all ${
+                          showAddUrl
+                            ? "bg-slate-200 text-slate-700 hover:bg-slate-300 dark:bg-slate-800 dark:text-slate-200"
+                            : "bg-blue-600 hover:bg-blue-700 text-white shadow-blue-500/25 ring-1 ring-blue-500/50 hover:scale-[1.02] active:scale-[0.98]"
+                        }`}
                         onClick={() => setShowAddUrl((v) => !v)}
                       >
-                        <Plus className="mr-1 h-3 w-3" />
+                        <Plus className="mr-1 h-3.5 w-3.5" />
                         {showAddUrl ? "Cancel" : "Add link"}
                       </Button>
                     )}
@@ -2371,12 +2305,15 @@ export function AdminDashboard() {
                     </div>
                     {activeSession && !activeSession.closed && (
                       <Button
-                        variant="ghost"
                         size="sm"
-                        className="h-7 text-xs text-purple-600 hover:text-purple-700 hover:bg-purple-50 dark:hover:bg-purple-950/40"
+                        className={`h-7 px-3 text-xs font-semibold shadow-xs transition-all ${
+                          showAddNote
+                            ? "bg-slate-200 text-slate-700 hover:bg-slate-300 dark:bg-slate-800 dark:text-slate-200"
+                            : "bg-purple-600 hover:bg-purple-700 text-white shadow-purple-500/25 ring-1 ring-purple-500/50 hover:scale-[1.02] active:scale-[0.98]"
+                        }`}
                         onClick={() => setShowAddNote((v) => !v)}
                       >
-                        <Plus className="mr-1 h-3 w-3" />
+                        <Plus className="mr-1 h-3.5 w-3.5" />
                         {showAddNote ? "Cancel" : "Add note"}
                       </Button>
                     )}

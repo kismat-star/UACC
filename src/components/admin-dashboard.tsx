@@ -41,6 +41,7 @@ import {
   MessageSquare,
   Send,
   Share2,
+  Upload,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -102,6 +103,7 @@ import {
   shareContent,
   updateSession,
   updateSettings,
+  uploadFile,
 } from "@/lib/api";
 import { formatBytes, expiryCountdown, timeAgo } from "@/lib/format";
 import type { FileShape, SessionShape, SettingsShape } from "@/lib/types";
@@ -1241,6 +1243,11 @@ export function AdminDashboard() {
   const [showAddNote, setShowAddNote] = useState(false);
   const [savingAdminNote, setSavingAdminNote] = useState(false);
 
+  // Quick file upload states for admin
+  const adminFileInputRef = useRef<HTMLInputElement>(null);
+  const [adminUploading, setAdminUploading] = useState(false);
+  const [adminDragging, setAdminDragging] = useState(false);
+
   const activeSession = useMemo(
     () => sessions.find((s) => s.id === activeId) ?? null,
     [sessions, activeId],
@@ -1675,6 +1682,73 @@ export function AdminDashboard() {
     }
   };
 
+  const handleAdminFileUpload = async (filesToUpload: FileList | File[]) => {
+    if (!activeSession) {
+      toast({
+        title: "No active session",
+        description: "Please select or create a session first.",
+        variant: "destructive",
+      });
+      return;
+    }
+    if (activeSession.closed) {
+      toast({
+        title: "Session is closed",
+        description: "Please reopen this session to upload files.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const fileList = Array.from(filesToUpload);
+    if (fileList.length === 0) return;
+
+    const MAX_SIZE = 50 * 1024 * 1024;
+    setAdminUploading(true);
+    let successCount = 0;
+    const errors: string[] = [];
+
+    for (const f of fileList) {
+      if (f.size > MAX_SIZE) {
+        errors.push(`${f.name} exceeds 50 MB limit`);
+        continue;
+      }
+      try {
+        const created = await uploadFile(activeSession.code, f, "Admin");
+        setFiles((prev) => {
+          if (prev.some((x) => x.id === created.id)) return prev;
+          return [created, ...prev];
+        });
+        successCount++;
+      } catch (err) {
+        errors.push(`${f.name}: ${(err as Error).message}`);
+      }
+    }
+
+    setAdminUploading(false);
+
+    if (successCount > 0) {
+      toast({
+        title: `${successCount} file(s) added successfully`,
+        description: "Synced and visible to all admins in real time.",
+      });
+      setSessions((prev) =>
+        prev.map((s) =>
+          s.id === activeSession.id
+            ? { ...s, fileCount: s.fileCount + successCount }
+            : s,
+        ),
+      );
+    }
+    if (errors.length > 0) {
+      toast({
+        title: "Upload issue",
+        description: errors.join(", "),
+        variant: "destructive",
+      });
+    }
+  };
+
   const visibleFiles = useMemo(() => {
     let list = docFiles;
     const q = search.trim().toLowerCase();
@@ -1850,7 +1924,25 @@ export function AdminDashboard() {
           </div>
 
           {/* Files */}
-          <div className="flex flex-col gap-4">
+          <div
+            className={`flex flex-col gap-4 rounded-2xl transition-all ${
+              adminDragging
+                ? "ring-2 ring-emerald-500 bg-emerald-50/30 dark:bg-emerald-950/20 p-2"
+                : ""
+            }`}
+            onDragOver={(e) => {
+              e.preventDefault();
+              if (activeSession && !activeSession.closed) setAdminDragging(true);
+            }}
+            onDragLeave={() => setAdminDragging(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setAdminDragging(false);
+              if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                handleAdminFileUpload(e.dataTransfer.files);
+              }
+            }}
+          >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="flex items-center gap-2 text-lg font-semibold">
@@ -1868,6 +1960,35 @@ export function AdminDashboard() {
                 </p>
               </div>
               <div className="flex items-center gap-2">
+                <input
+                  ref={adminFileInputRef}
+                  type="file"
+                  multiple
+                  accept="*/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    if (e.target.files && e.target.files.length > 0) {
+                      handleAdminFileUpload(e.target.files);
+                    }
+                    e.target.value = "";
+                  }}
+                />
+                {activeSession && !activeSession.closed && (
+                  <Button
+                    size="sm"
+                    onClick={() => adminFileInputRef.current?.click()}
+                    disabled={adminUploading}
+                    className="bg-emerald-600 text-white hover:bg-emerald-700 shadow-xs"
+                    title="Upload file directly as Admin"
+                  >
+                    {adminUploading ? (
+                      <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Upload className="mr-1.5 h-3.5 w-3.5" />
+                    )}
+                    Add file
+                  </Button>
+                )}
                 <Button
                   variant={selectMode ? "default" : "outline"}
                   size="sm"
@@ -2025,9 +2146,24 @@ export function AdminDashboard() {
                 <div>
                   <p className="text-sm font-medium">Waiting for uploads</p>
                   <p className="text-xs text-muted-foreground">
-                    Students scan the QR — files appear here instantly.
+                    Students scan the QR — or you can add files directly.
                   </p>
                 </div>
+                {activeSession && !activeSession.closed && (
+                  <Button
+                    size="sm"
+                    onClick={() => adminFileInputRef.current?.click()}
+                    disabled={adminUploading}
+                    className="mt-2 bg-emerald-600 text-white hover:bg-emerald-700 shadow-xs"
+                  >
+                    {adminUploading ? (
+                      <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Upload className="mr-1.5 h-3.5 w-3.5" />
+                    )}
+                    Upload file directly
+                  </Button>
+                )}
               </div>
             ) : visibleFiles.length === 0 ? (
               <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed py-16 text-center">

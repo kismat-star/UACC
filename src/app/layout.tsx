@@ -1,8 +1,9 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { Toaster } from "@/components/ui/toaster";
 import { ThemeProvider } from "@/components/theme-provider";
+import { InstallPwaBanner } from "@/components/install-pwa-banner";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
   variable: "--font-sans",
@@ -21,9 +22,20 @@ export const metadata: Metadata = {
   title: "Umiya Arts & Commerce College — Print Desk",
   description: "Shree Umiya K.V.C. Education Trust — Scan & Upload documents for printing.",
   keywords: ["Umiya College", "print desk", "QR upload", "student print"],
+  manifest: "/manifest.json",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "UACC Print",
+  },
   icons: {
     icon: "/logo.png",
+    apple: "/logo.png",
   },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#059669",
 };
 
 export default function RootLayout({
@@ -48,6 +60,7 @@ export default function RootLayout({
         >
           {children}
           <Toaster />
+          <InstallPwaBanner />
         </ThemeProvider>
       </body>
     </html>

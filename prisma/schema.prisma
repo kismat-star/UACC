@@ -36,6 +36,9 @@ model File {
   printed     Boolean   @default(false)
   expiresAt   DateTime? // when set, file auto-deletes after this time
   data        Bytes?    // persistent byte storage across serverless instances
+
+  @@index([sessionId, createdAt])
+  @@index([sessionId, expiresAt])
 }
 
 // Simple key/value store for admin settings (singleton rows keyed by id).

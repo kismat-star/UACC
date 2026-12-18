@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import sharp from "sharp";
 import { db } from "@/lib/db";
 import { toFileShape, type FileShape } from "@/lib/types";
 import { deleteUpload, readUpload } from "@/lib/files";
@@ -7,8 +8,10 @@ import { getSettings, incrementPrintCount } from "@/lib/settings";
 
 /**
  * GET /api/files/[id]
- * Streams the raw file. Default inline. If `?download=1` is present, sets the
- * attachment Content-Disposition using the original filename.
+ * Streams the raw file in original quality. Default inline.
+ * - `?download=1`: sets attachment Content-Disposition using original filename.
+ * - `?thumb=1`: for images only, returns a lightweight 480px WebP preview for
+ *   fast dashboard card rendering while Print/View/Download keep 100% original quality.
  */
 export async function GET(
   req: Request,
@@ -17,6 +20,7 @@ export async function GET(
   const { id } = await params;
   const url = new URL(req.url);
   const download = url.searchParams.get("download") === "1";
+  const thumb = !download && url.searchParams.get("thumb") === "1";
 
   const file = await db.file.findUnique({ where: { id } });
   if (!file) {
@@ -35,10 +39,26 @@ export async function GET(
     }
   }
 
+  let contentType = file.mimeType;
+
+  if (thumb && (file.fileType === "image" || file.mimeType.startsWith("image/"))) {
+    try {
+      const thumbBuf = await sharp(buffer)
+        .rotate()
+        .resize({ width: 480, withoutEnlargement: true })
+        .webp({ quality: 80 })
+        .toBuffer();
+      buffer = thumbBuf;
+      contentType = "image/webp";
+    } catch {
+      // Fall back to original buffer for unsupported formats (e.g. SVG)
+    }
+  }
+
   const headers: Record<string, string> = {
-    "Content-Type": file.mimeType,
+    "Content-Type": contentType,
     "Content-Length": String(buffer.length),
-    "Cache-Control": "public, max-age=3600, immutable",
+    "Cache-Control": "public, max-age=86400, immutable",
   };
 
   if (download) {

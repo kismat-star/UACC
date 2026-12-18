@@ -25,7 +25,17 @@ export async function POST(req: Request) {
   }
 
   const code = codeRaw.trim().toUpperCase();
-  const session = await db.session.findUnique({ where: { code } });
+  const studentName =
+    typeof studentNameRaw === "string" && studentNameRaw.trim().length > 0
+      ? studentNameRaw.trim()
+      : null;
+
+  // Fetch session and cached retention settings in parallel before persisting bytes.
+  const [session, settings] = await Promise.all([
+    db.session.findUnique({ where: { code } }),
+    getSettings({ skipPrintCount: true }),
+  ]);
+
   if (!session) {
     return NextResponse.json({ error: "Session not found" }, { status: 404 });
   }
@@ -36,12 +46,6 @@ export async function POST(req: Request) {
     );
   }
 
-  const studentName =
-    typeof studentNameRaw === "string" && studentNameRaw.trim().length > 0
-      ? studentNameRaw.trim()
-      : null;
-
-  // saveUpload validates mime type + size and persists the bytes to disk.
   let saved;
   try {
     saved = await saveUpload(fileField);
@@ -51,7 +55,6 @@ export async function POST(req: Request) {
   }
 
   // Compute expiry from current settings.
-  const settings = await getSettings();
   const expiresAt = computeExpiresAt(settings.retentionHours);
 
   const file = await db.file.create({

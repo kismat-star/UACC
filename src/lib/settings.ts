@@ -16,16 +16,20 @@ const CACHE_TTL_MS = 60_000; // 60 seconds
  * Read current settings from the Setting table (key/value singleton rows).
  * Falls back to documented defaults if rows are missing or unparseable.
  */
-export async function getSettings(): Promise<SettingsShape> {
+export async function getSettings(options?: {
+  skipPrintCount?: boolean;
+}): Promise<SettingsShape> {
   const now = Date.now();
   if (cachedSettings && now < cacheExpiresAt) {
-    const printRow = await db.setting
-      .findUnique({ where: { id: KEY_TOTAL_PRINTS } })
-      .catch(() => null);
-    if (printRow) {
-      const parsed = Number.parseInt(printRow.value, 10);
-      if (Number.isFinite(parsed)) {
-        cachedSettings.totalPrintsCount = parsed;
+    if (!options?.skipPrintCount) {
+      const printRow = await db.setting
+        .findUnique({ where: { id: KEY_TOTAL_PRINTS } })
+        .catch(() => null);
+      if (printRow) {
+        const parsed = Number.parseInt(printRow.value, 10);
+        if (Number.isFinite(parsed)) {
+          cachedSettings.totalPrintsCount = parsed;
+        }
       }
     }
     return cachedSettings;

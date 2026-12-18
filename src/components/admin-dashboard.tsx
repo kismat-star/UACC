@@ -822,8 +822,10 @@ function FileCard({
           >
             {isImg ? (
               <img
-                src={fileUrl(file.id)}
+                src={fileUrl(file.id, false, true)}
                 alt={file.filename}
+                loading="lazy"
+                decoding="async"
                 className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
               />
             ) : (
@@ -1126,7 +1128,11 @@ function SettingsDialog({
 export function AdminDashboard() {
   const { toast } = useToast();
   const [sessions, setSessions] = useState<SessionShape[]>([]);
-  const [activeId, setActiveId] = useState<string | null>(null);
+  const [activeId, setActiveId] = useState<string | null>(() =>
+    typeof window !== "undefined"
+      ? localStorage.getItem("uacc_active_session_id")
+      : null,
+  );
   const [files, setFiles] = useState<FileShape[]>([]);
   const [settings, setSettings] = useState<SettingsShape>({
     autoDeleteAfterPrint: false,
@@ -1189,9 +1195,14 @@ export function AdminDashboard() {
       }
       setSessions(list);
       setActiveId((prev) => {
-        if (prev && list.some((s) => s.id === prev)) return prev;
-        const open = list.find((s) => !s.closed);
-        return (open ?? list[0])?.id ?? null;
+        const nextId =
+          prev && list.some((s) => s.id === prev)
+            ? prev
+            : (list.find((s) => !s.closed) ?? list[0])?.id ?? null;
+        if (typeof window !== "undefined" && nextId) {
+          localStorage.setItem("uacc_active_session_id", nextId);
+        }
+        return nextId;
       });
     } catch (e) {
       toast({
@@ -1209,7 +1220,20 @@ export function AdminDashboard() {
     }
     try {
       const f = await listFiles(activeId);
-      setFiles(f);
+      setFiles((prev) => {
+        if (
+          prev.length === f.length &&
+          prev.every(
+            (p, i) =>
+              p.id === f[i].id &&
+              p.printed === f[i].printed &&
+              p.expiresAt === f[i].expiresAt,
+          )
+        ) {
+          return prev;
+        }
+        return f;
+      });
     } catch {
       /* ignore transient */
     } finally {
@@ -1639,22 +1663,38 @@ export function AdminDashboard() {
     let successCount = 0;
     const errors: string[] = [];
 
+    const validFiles: File[] = [];
     for (const f of fileList) {
       if (f.size > MAX_SIZE) {
         errors.push(`${f.name} exceeds 50 MB limit`);
-        continue;
-      }
-      try {
-        const created = await uploadFile(activeSession.code, f, "Admin");
-        setFiles((prev) => {
-          if (prev.some((x) => x.id === created.id)) return prev;
-          return [created, ...prev];
-        });
-        successCount++;
-      } catch (err) {
-        errors.push(`${f.name}: ${(err as Error).message}`);
+      } else {
+        validFiles.push(f);
       }
     }
+
+    // Upload up to 3 files in parallel without modifying original file quality
+    const CONCURRENCY = 3;
+    const queue = [...validFiles];
+    const workers = Array.from(
+      { length: Math.min(CONCURRENCY, queue.length) },
+      async () => {
+        while (queue.length > 0) {
+          const f = queue.shift();
+          if (!f) break;
+          try {
+            const created = await uploadFile(activeSession.code, f, "Admin");
+            setFiles((prev) => {
+              if (prev.some((x) => x.id === created.id)) return prev;
+              return [created, ...prev];
+            });
+            successCount++;
+          } catch (err) {
+            errors.push(`${f.name}: ${(err as Error).message}`);
+          }
+        }
+      },
+    );
+    await Promise.all(workers);
 
     setAdminUploading(false);
 

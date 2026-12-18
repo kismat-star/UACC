@@ -116,12 +116,16 @@ export async function saveUpload(file: File): Promise<SavedUpload> {
     };
   }
 
-  const uploadsDir = getLocalUploadsDir();
-  await fs.mkdir(uploadsDir, { recursive: true });
-
   const safeSuffix = filename.length > 180 ? filename.slice(-180) : filename;
   const storedName = `${randomUUID()}-${safeSuffix}`;
-  await fs.writeFile(path.join(uploadsDir, storedName), buffer);
+
+  // On Vercel without Blob, bytes are persisted directly in PostgreSQL (`file.data`),
+  // so writing an ephemeral copy to `/tmp/uploads` is redundant disk I/O.
+  if (!process.env.VERCEL) {
+    const uploadsDir = getLocalUploadsDir();
+    await fs.mkdir(uploadsDir, { recursive: true });
+    await fs.writeFile(path.join(uploadsDir, storedName), buffer);
+  }
 
   return {
     storedName,

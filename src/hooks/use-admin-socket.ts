@@ -44,9 +44,20 @@ export function useAdminSocket(
       timeout: 10000,
     });
 
+    let everConnected = false;
+
     socket.on("connect", () => {
+      everConnected = true;
       socket.emit("subscribe", { room: "admin" });
       onStatusRef.current?.(true);
+    });
+    socket.on("connect_error", () => {
+      // On serverless deployments (Vercel), no WebSocket sidecar exists;
+      // stop retrying after the first failed handshake so polling stays clean.
+      if (!everConnected) {
+        onStatusRef.current?.(false);
+        socket.disconnect();
+      }
     });
     socket.on("disconnect", () => onStatusRef.current?.(false));
 

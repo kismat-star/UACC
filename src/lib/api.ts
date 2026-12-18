@@ -101,8 +101,10 @@ export async function recordPrintCount(count = 1): Promise<number> {
   return 0;
 }
 
-export function fileUrl(id: string, download = false): string {
-  return `/api/files/${id}${download ? "?download=1" : ""}`;
+export function fileUrl(id: string, download = false, thumb = false): string {
+  if (download) return `/api/files/${id}?download=1`;
+  if (thumb) return `/api/files/${id}?thumb=1`;
+  return `/api/files/${id}`;
 }
 
 export function printUrl(id: string): string {

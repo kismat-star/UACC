@@ -5,10 +5,14 @@
  * Server-to-server, no gateway needed. Never throws — log and swallow.
  */
 
-const NOTIFY_URL = "http://localhost:3003/internal/notify";
+const NOTIFY_URL = process.env.WS_NOTIFY_URL || "http://localhost:3003/internal/notify";
 const TIMEOUT_MS = 3000;
 
 export async function notify(event: string, payload: unknown): Promise<void> {
+  // On Vercel serverless there is no local port-3003 WebSocket sidecar.
+  if (process.env.VERCEL && !process.env.WS_NOTIFY_URL) {
+    return;
+  }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {

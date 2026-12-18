@@ -35,7 +35,10 @@ export async function POST(req: Request) {
   }
 
   const code = rawCode.trim().toUpperCase();
-  const session = await db.session.findUnique({ where: { code } });
+  const [session, settings] = await Promise.all([
+    db.session.findUnique({ where: { code } }),
+    getSettings({ skipPrintCount: true }),
+  ]);
   if (!session) {
     return NextResponse.json({ error: "Session not found" }, { status: 404 });
   }
@@ -64,7 +67,6 @@ export async function POST(req: Request) {
   const mimeType = type === "url" ? "text/x-url" : "text/plain";
   const size = Buffer.byteLength(trimmedContent, "utf8");
 
-  const settings = await getSettings();
   const expiresAt = computeExpiresAt(settings.retentionHours);
 
   const file = await db.file.create({

@@ -65,13 +65,13 @@ export async function DELETE(
   const { id } = await params;
   const file = await db.file.findUnique({
     where: { id },
-    select: { id: true, storedName: true },
+    select: { id: true, storedName: true, fileType: true },
   });
   if (!file) {
     return NextResponse.json({ error: "File not found" }, { status: 404 });
   }
 
-  await deleteUpload(file.storedName);
+  await deleteUpload(file.storedName, file.fileType);
   await db.file.delete({ where: { id } });
 
   void notify("file-deleted", { fileId: id });
@@ -183,7 +183,7 @@ export async function PATCH(
       // Delay immediate cleanup by 30 seconds so print previews don't break
       setTimeout(async () => {
         try {
-          await deleteUpload(updated.storedName);
+          await deleteUpload(updated.storedName, updated.fileType);
           await db.file.delete({ where: { id } }).catch(() => {});
           void notify("file-deleted", { fileId: id });
         } catch {

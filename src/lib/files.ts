@@ -119,7 +119,8 @@ export async function saveUpload(file: File): Promise<SavedUpload> {
   const uploadsDir = getLocalUploadsDir();
   await fs.mkdir(uploadsDir, { recursive: true });
 
-  const storedName = `${randomUUID()}-${filename}`;
+  const safeSuffix = filename.length > 180 ? filename.slice(-180) : filename;
+  const storedName = `${randomUUID()}-${safeSuffix}`;
   await fs.writeFile(path.join(uploadsDir, storedName), buffer);
 
   return {
@@ -166,7 +167,12 @@ export async function readUpload(
   return { buffer, mimeType: "" };
 }
 
-export async function deleteUpload(storedName: string): Promise<void> {
+export async function deleteUpload(
+  storedName: string,
+  fileType?: string,
+): Promise<void> {
+  // Shared URLs and text notes are stored in the DB, not on disk/Blob.
+  if (fileType === "url" || fileType === "text") return;
   if (typeof storedName !== "string" || storedName.length === 0) return;
 
   if (storedName.startsWith("http://") || storedName.startsWith("https://")) {
@@ -188,7 +194,13 @@ export async function deleteUpload(storedName: string): Promise<void> {
   try {
     await fs.unlink(path.join(getLocalUploadsDir(), storedName));
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (
+      code !== "ENOENT" &&
+      code !== "ENAMETOOLONG" &&
+      code !== "EINVAL" &&
+      code !== "ENOTDIR"
+    ) {
       throw err;
     }
   }

@@ -64,9 +64,12 @@ export async function DELETE(
   const { id } = await params;
 
   // Load files first so we can wipe them from disk before cascading the DB row.
-  const files = await db.file.findMany({ where: { sessionId: id }, select: { storedName: true } });
+  const files = await db.file.findMany({
+    where: { sessionId: id },
+    select: { storedName: true, fileType: true },
+  });
   for (const f of files) {
-    await deleteUpload(f.storedName);
+    await deleteUpload(f.storedName, f.fileType);
   }
 
   try {

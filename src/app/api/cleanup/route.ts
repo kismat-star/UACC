@@ -12,7 +12,7 @@ export async function POST() {
 
   const expired = await db.file.findMany({
     where: { expiresAt: { not: null, lt: now } },
-    select: { id: true, storedName: true },
+    select: { id: true, storedName: true, fileType: true },
   });
 
   if (expired.length === 0) {
@@ -20,7 +20,11 @@ export async function POST() {
   }
 
   for (const f of expired) {
-    await deleteUpload(f.storedName);
+    try {
+      await deleteUpload(f.storedName, f.fileType);
+    } catch (err) {
+      console.error("[api/cleanup] failed to delete expired upload:", err);
+    }
   }
   const result = await db.file.deleteMany({
     where: { id: { in: expired.map((f) => f.id) } },
